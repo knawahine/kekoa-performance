@@ -32,9 +32,9 @@ function isMealsHit(mealChecks, date) {
  * - Training day: at least 1 exercise logged
  * - Off day: auto-counts as hit
  */
-function isTrainingHit(exLogs, date) {
+function isTrainingHit(exLogs, date, days = SPLIT) {
   const si = splitIndex(date);
-  const isOff = SPLIT[si]?.type === 'off';
+  const isOff = days[si]?.type === 'off';
   if (isOff) return true;
   const dayLogs = exLogs?.[date];
   if (!dayLogs) return false;
@@ -54,10 +54,10 @@ function isSuppsHit(suppChecks, date) {
 /**
  * Check if overall hit (all three categories)
  */
-function isOverallHit(mealChecks, exLogs, suppChecks, date) {
+function isOverallHit(mealChecks, exLogs, suppChecks, date, days = SPLIT) {
   return (
     isMealsHit(mealChecks, date) &&
-    isTrainingHit(exLogs, date) &&
+    isTrainingHit(exLogs, date, days) &&
     isSuppsHit(suppChecks, date)
   );
 }
@@ -105,7 +105,7 @@ function getWeekNumber(date, startDate) {
 /**
  * Calculate all streaks from app state
  */
-export function calcStreaks(st) {
+export function calcStreaks(st, days = SPLIT) {
   const startDate = st.programs?.find((p) => p.active)?.start || st.startDate;
   const freezes = st.streakFreezes || {};
 
@@ -114,7 +114,7 @@ export function calcStreaks(st) {
     freezes, startDate
   );
   const training = countStreak(
-    (date) => isTrainingHit(st.exLogs, date),
+    (date) => isTrainingHit(st.exLogs, date, days),
     freezes, startDate
   );
   const supps = countStreak(
@@ -122,7 +122,7 @@ export function calcStreaks(st) {
     freezes, startDate
   );
   const overall = countStreak(
-    (date) => isOverallHit(st.mealChecks, st.exLogs, st.suppChecks, date),
+    (date) => isOverallHit(st.mealChecks, st.exLogs, st.suppChecks, date, days),
     freezes, startDate
   );
 
@@ -133,7 +133,7 @@ export function calcStreaks(st) {
  * Calculate weekly consistency scores for the last N weeks
  * Returns array of { week, meals, training, supps, overall } percentages
  */
-export function calcWeeklyConsistency(st, numWeeks = 8) {
+export function calcWeeklyConsistency(st, numWeeks = 8, days = SPLIT) {
   const startDate = st.programs?.find((p) => p.active)?.start || st.startDate;
   const weeks = [];
 
@@ -164,9 +164,9 @@ export function calcWeeklyConsistency(st, numWeeks = 8) {
       if (startDate && dateStr < startDate) continue;
 
       if (isMealsHit(st.mealChecks, dateStr)) mealsHit++;
-      if (isTrainingHit(st.exLogs, dateStr)) trainingHit++;
+      if (isTrainingHit(st.exLogs, dateStr, days)) trainingHit++;
       if (isSuppsHit(st.suppChecks, dateStr)) suppsHit++;
-      if (isOverallHit(st.mealChecks, st.exLogs, st.suppChecks, dateStr)) overallHit++;
+      if (isOverallHit(st.mealChecks, st.exLogs, st.suppChecks, dateStr, days)) overallHit++;
     }
 
     const divisor = Math.max(1, w === numWeeks - 1 ? daysInWeek : 7);

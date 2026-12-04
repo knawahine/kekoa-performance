@@ -8,7 +8,7 @@ import { createSyncEngine, diffState } from './lib/sync';
 import { compressImage, uploadPhoto } from './lib/photos';
 import { migrateLocalToSupabase, isMigrated } from './lib/migrate';
 import { calcStreaks, calcWeeklyConsistency, updatePersonalBests } from './lib/streaks';
-import { resolveProgramData } from './lib/activeProgram';
+import { resolveProgramData, getDayOrder } from './lib/activeProgram';
 import TodayTab from './components/TodayTab';
 import MealsTab from './components/MealsTab';
 import TrainingTab from './components/TrainingTab';
@@ -66,7 +66,7 @@ function useSupabaseSync(st) {
 // ── Main App ─────────────────────────────────────────────────
 export default function App({ initialOnboardState }) {
   const { user, signOut } = useAuth();
-  const [tab, setTab] = useState("today");
+  const [tab, setTab] = useState("training");
 
   const defaultState = {
     startDate: today(),
@@ -180,7 +180,7 @@ export default function App({ initialOnboardState }) {
   const PD = useMemo(() => resolveProgramData(activeProg), [activeProg]);
   const calcMacros = (n, g) => calcMacrosWith(PD.FDB, n, g);
 
-  const split = PD.SPLIT[si];
+  const split = PD.DAYS[si];
   const isTr = split.type === "training";
   const ph = getPhase(Math.min(cappedWk, 12));
   const pk = getPhaseKey(Math.min(cappedWk, 12));
@@ -240,6 +240,25 @@ export default function App({ initialOnboardState }) {
         p.id === id ? { ...p, name: trimmed } : p
       ),
     }));
+  };
+
+  // Swap the workouts on two weekdays of the active program (0 = Monday).
+  // Stored on the program's data blob so it syncs and each program keeps its own order.
+  const swapDays = (a, b) => {
+    if (a === b || a == null || b == null) return;
+    setSt((s) => {
+      const programs = s.programs || [];
+      const target = programs.find((p) => p.active) || programs[0];
+      if (!target) return s;
+      const order = [...getDayOrder(target)];
+      [order[a], order[b]] = [order[b], order[a]];
+      return {
+        ...s,
+        programs: programs.map((p) =>
+          p === target ? { ...p, data: { ...(p.data || {}), dayOrder: order } } : p
+        ),
+      };
+    });
   };
 
   // Re-activate a saved program from the library, starting it fresh today.
@@ -315,8 +334,8 @@ export default function App({ initialOnboardState }) {
   };
 
   // ── Gamification: Streaks, Consistency, Personal Bests ─────
-  const streaks = useMemo(() => calcStreaks(st), [st.mealChecks, st.exLogs, st.suppChecks, st.streakFreezes]);
-  const weeklyConsistency = useMemo(() => calcWeeklyConsistency(st, 8), [st.mealChecks, st.exLogs, st.suppChecks]);
+  const streaks = useMemo(() => calcStreaks(st, PD.DAYS), [st.mealChecks, st.exLogs, st.suppChecks, st.streakFreezes, PD]);
+  const weeklyConsistency = useMemo(() => calcWeeklyConsistency(st, 8, PD.DAYS), [st.mealChecks, st.exLogs, st.suppChecks, PD]);
 
   // Update personal bests whenever streaks change
   useEffect(() => {
@@ -338,9 +357,9 @@ export default function App({ initialOnboardState }) {
   };
 
   const tabs = [
+    { id: "training", l: "Training", i: "🏋️" },
     { id: "today", l: "Today", i: "📋" },
     { id: "meals", l: "Meals", i: "🍽️" },
-    { id: "training", l: "Training", i: "🏋️" },
     { id: "rehab", l: "Rehab", i: "🦵" },
     { id: "progress", l: "Progress", i: "📊" },
     { id: "review", l: "Review", i: "📖" },
@@ -395,10 +414,10 @@ export default function App({ initialOnboardState }) {
       <div style={{ padding: "14px 14px 0" }}>
         {tab === "today" && <TodayTab {...{ meals, mc, sc, tMeal, tSupp, consumed, tgt, split, supps: PD.SUPPS, isTr, score, mH, sH, cappedWk, isCut, goMaintenance, resumeProgram, pausedProg, startNew, totalWks, st, streaks, personalBests: st.personalBests, onToggleFreeze: toggleStreakFreeze, onUpdateStartDate: updateStartDate, activeProgramStart: activeProg.start, onImportProgram: handleImportProgram, onSwitchProgram: switchProgram, onRenameProgram: renameProgram }} />}
         {tab === "meals" && <MealsTab {...{ meals, tgt, mc, tMeal, isTr, setMF, baseMeals, foodMap: PD.FDB }} />}
-        {tab === "training" && <TrainingTab {...{ si, pk, ph, cw: cappedWk, exLogs: st.exLogs[d] || {}, logEx, allExLogs: st.exLogs, todayStr: d, SPLIT: PD.SPLIT, WK: PD.WK }} />}
+        {tab === "training" && <TrainingTab {...{ si, pk, ph, cw: cappedWk, exLogs: st.exLogs[d] || {}, logEx, allExLogs: st.exLogs, todayStr: d, DAYS: PD.DAYS, WK: PD.WK, onSwapDays: swapDays }} />}
         {tab === "rehab" && <RehabTab {...{ cp: st.calfPhase, ss: st.sledStage, rehabChecks: st.rehabChecks, setSt, d }} />}
         {tab === "progress" && <ProgressTab {...{ st, setSt, cw: cappedWk, d, isCut, totalWks, onPhotoUpload: handlePhotoUpload, weeklyConsistency, personalBests: st.personalBests }} />}
-        {tab === "review" && <ReviewTab st={st} startDate={activeProg.start} maxWk={cappedWk} />}
+        {tab === "review" && <ReviewTab st={st} startDate={activeProg.start} maxWk={cappedWk} days={PD.DAYS} wk={PD.WK} />}
       </div>
 
       {/* Bottom Tab Bar */}

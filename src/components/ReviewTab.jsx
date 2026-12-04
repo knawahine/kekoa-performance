@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { S } from '../lib/styles';
 import { CK_FIELDS } from '../data/rehab';
 import { SPLIT, WK } from '../data/workouts';
@@ -7,14 +7,18 @@ import Card from './shared/Card';
 import Label from './shared/Label';
 
 // Build a lookup from exercise key to name across all days
-const EX_NAMES = {};
-for (const [dayIdx, exercises] of Object.entries(WK)) {
-  for (const ex of exercises) {
-    EX_NAMES[`${dayIdx}-${ex.id}`] = ex.nm;
+function buildExNames(wk) {
+  const names = {};
+  for (const [dayIdx, exercises] of Object.entries(wk || {})) {
+    for (const ex of exercises) {
+      names[`${dayIdx}-${ex.id}`] = ex.nm;
+    }
   }
+  return names;
 }
 
-export default function ReviewTab({ st, startDate, maxWk }) {
+export default function ReviewTab({ st, startDate, maxWk, days = SPLIT, wk = WK }) {
+  const EX_NAMES = useMemo(() => buildExNames(wk), [wk]);
   const safeMaxWk = Math.max(1, maxWk || 1);
   const safeStart = startDate || st.startDate || today();
   const [vw, setVw] = useState(safeMaxWk);
@@ -32,7 +36,7 @@ export default function ReviewTab({ st, startDate, maxWk }) {
   }, 0);
 
   // Count days with at least one exercise
-  const trainingDayCount = SPLIT.filter((s) => s.type === 'training').length;
+  const trainingDayCount = days.filter((s) => s.type === 'training').length;
   const daysWithLogs = wkDates.filter((dt) => {
     const el = st.exLogs[dt];
     return el && Object.keys(el).length > 0;
@@ -86,7 +90,7 @@ export default function ReviewTab({ st, startDate, maxWk }) {
       <Card>
         <Label>WORKOUT LOG</Label>
         {wkDates.map((date, dayIdx) => {
-          const split = SPLIT[dayIdx];
+          const split = days[dayIdx];
           const dayLogs = st.exLogs[date] || {};
           const exerciseKeys = Object.keys(dayLogs);
           const hasLogs = exerciseKeys.length > 0;
